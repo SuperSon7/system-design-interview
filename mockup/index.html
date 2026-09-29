@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>설계 연습실 · 인터랙티브 목업</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <aside class="rail">
+    <a class="brand" href="#" aria-label="설계 연습실 홈">s<span>·</span></a>
+    <button class="rail-button active" id="design-tab" aria-label="설계 화면">▧</button>
+    <button class="rail-button" id="review-tab" aria-label="피드백 예시 화면">▤</button>
+    <div class="rail-bottom"><span class="avatar">ME</span></div>
+  </aside>
+  <div class="app">
+    <header>
+      <div class="breadcrumb">나의 연습실 <span>/</span> <strong>시스템 설계 인터뷰</strong></div>
+      <div class="header-actions"><span class="prototype">INTERACTIVE MOCKUP</span><button class="button" id="restart">처음으로</button></div>
+    </header>
+    <main id="interview-view">
+      <section class="session-heading">
+        <div><div class="eyebrow">THINK IT THROUGH.</div><h1>생각을 그리고, 설명해 보세요.</h1><p>직접 설계하고, 질문에 답하며 당신의 선택을 구체화하세요.</p></div>
+        <button class="button dark" id="finish">피드백 예시 보기 <span>↗</span></button>
+      </section>
+      <div class="workspace">
+        <section class="board-panel">
+          <div class="panel-heading"><div><span class="live-dot"></span><strong>설계 보드</strong><span class="subtle">직접 그리는 공간</span></div><span class="board-status" id="board-status" role="status">편집 가능</span></div>
+          <div class="board-toolbar"><div class="tools"><button class="tool selected" id="select-tool" title="선택 · 이동" aria-label="선택 및 이동" aria-pressed="true">↖</button><button class="tool" id="connect-tool" title="두 컴포넌트를 차례로 클릭해 연결" aria-label="연결선 추가" aria-pressed="false">↗</button><span class="separator"></span><button class="tool" id="undo" title="실행 취소" aria-label="실행 취소">↶</button><button class="tool" id="redo" title="다시 실행" aria-label="다시 실행">↷</button><button class="tool" id="delete-node" title="선택한 컴포넌트 삭제" aria-label="선택한 컴포넌트 삭제">⌫</button></div><span class="toolbar-tip" id="tool-tip">가장자리 점을 끌어 연결 · 박스를 끌어 이동</span></div>
+          <div class="canvas" id="canvas" tabindex="0" aria-label="설계 보드. 컴포넌트를 선택한 뒤 방향키로 이동할 수 있습니다.">
+            <div class="canvas-label">YOUR ARCHITECTURE <span>예시 배치 · 자유롭게 수정하세요</span></div>
+            <svg id="edges" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8b9893"/></marker></defs><g id="edge-lines"></g></svg>
+            <div id="nodes"></div>
+            <div class="canvas-note"><span>✦</span> 구조에는 정답보다 이유가 필요해요.<br><small>각 컴포넌트의 역할을 설명해 보세요.</small></div>
+            <div class="canvas-footer"><span id="node-count"></span><span>보드 수정은 대화를 전송하지 않아요</span></div>
+          </div>
+          <div class="component-tray"><div class="tray-label">컴포넌트 추가<span>클릭해서 배치</span></div><button data-add="클라이언트"><span>▣</span>클라이언트</button><button data-add="서버"><span>▤</span>서버</button><button data-add="데이터베이스"><span>▱</span>데이터베이스</button><button data-add="캐시"><span>ϟ</span>캐시</button><button data-add="컴포넌트"><span>＋</span>직접 입력</button></div>
+        </section>
+        <aside class="conversation-panel">
+          <div class="interviewer-header"><div class="interviewer-icon">✳</div><div><strong>인터뷰어</strong><span>당신의 설계를 함께 살펴봅니다</span></div><span class="demo-badge">예시</span></div>
+          <div class="stage"><span>01 요구사항</span><i></i><strong>02 설계와 설명</strong><i></i><span>03 리뷰</span></div>
+          <div class="messages" id="messages" role="log" aria-live="polite"></div>
+          <div class="composer-wrap"><div class="context"><span class="live-dot"></span>전송 시 현재 보드가 설명에 함께 담겨요</div><form id="chat-form"><label class="sr-only" for="message">면접관에게 설명하기</label><textarea id="message" placeholder="설계 의도와 선택한 이유를 설명해 주세요…" rows="3" required maxlength="3000"></textarea><div class="composer-actions"><button type="button" id="hint" class="hint-button">✧ 힌트 요청</button><button class="send" aria-label="설명 전송" type="submit">↑</button></div></form><p class="demo-note">목업의 응답은 고정된 예시이며, AI와 연결되지 않습니다.</p></div>
+        </aside>
+      </div>
+      <footer><span><span class="small-dot"></span> 나만의 속도로 연습하세요.</span><span>설계 → 설명 → 질문 → 더 나은 선택</span></footer>
+    </main>
+    <main id="review-view" hidden>
+      <section class="session-heading"><div><div class="eyebrow">REFLECT & REFINE.</div><h1>다음 설계로 이어지는 돌아보기.</h1><p>아래 내용은 피드백 화면의 예시입니다. 실제 대화에 대한 평가가 아닙니다.</p></div><button class="button" id="back">← 설계로 돌아가기</button></section>
+      <div class="review-banner"><div class="review-spark">✳</div><div><span class="eyebrow">FEEDBACK PREVIEW</span><h2>선택의 이유를 설명하는 연습</h2><p>점수보다 어떤 부분을 더 생각해 볼지에 집중합니다.</p></div><span class="demo-badge">예시 데이터</span></div>
+      <div class="review-grid"><article class="review-card"><span class="card-tag green">잘한 점 · 예시</span><h2>컴포넌트의 역할 구분</h2><p>각 요소가 무엇을 담당하는지 설명하면 요청의 흐름을 함께 이해할 수 있습니다.</p><div class="evidence">실제 서비스에서는 관련 발언과 당시 보드를 연결합니다.</div></article><article class="review-card"><span class="card-tag amber">더 생각해 볼 점 · 예시</span><h2>장애가 발생한 다음 순간</h2><p>특정 컴포넌트가 응답하지 않을 때, 사용자에게 어떤 일이 일어나는지 설명해 보세요.</p><div class="evidence">관찰 내용 → 근거 → 개선 제안 순서로 피드백합니다.</div></article><article class="review-card"><span class="card-tag">미확인 · 예시</span><h2>아직 다루지 않은 이야기</h2><p>면접에서 확인하지 못한 항목은 낮은 평가 대신 미확인으로 구분합니다.</p><div class="evidence">요구사항 · 규모 추정 · 데이터 일관성</div></article></div>
+      <div class="next-practice"><div><span class="eyebrow">ONE MORE THOUGHT</span><h2>“왜 이 구조를 선택했나요?”</h2><p>다른 선택지 하나와 비교해, 지금 설계의 장점과 감수한 비용을 말해 보세요.</p></div><button class="button dark" id="continue">이어서 설명하기 ↗</button></div>
+    </main>
+  </div>
+  <dialog id="name-dialog"><form method="dialog"><h2>컴포넌트 이름</h2><label for="node-name">역할이 잘 드러나는 이름을 입력하세요.</label><input id="node-name" maxlength="40" required autocomplete="off"><div class="dialog-actions"><button type="button" class="button" id="cancel-name">취소</button><button class="button dark" value="save">적용</button></div></form></dialog>
+  <script src="app.js"></script>
+</body>
+</html>
