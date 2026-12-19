@@ -20,10 +20,12 @@ tiers:
     T2: { model: "gpt-6.3-astra", effort: medium }
     T3: { model: "gpt-5.6-sol",   effort: low }       # luna(legacy fast)보다 범용 성능 우선 — 사용자 선택
   antigravity:
-    # 2026-12-19 확인: orca agent models --agent antigravity 기본값(neon). 계열별 등급 설명이 없어 effort로만 구분 (추천 구성)
+    # 근거: https://antigravity.google/docs/models.md (2026-12-19 확인)
+    # Neon = 플래그십 추론 모델, Orchestrator 기본 planner. 복잡한 설계·리뷰용
+    # Helium = 빠른 고효율 실행 모델. 문서 갱신·반복 작업용으로 권장, Free 기본 모델(Hydrogen 대체)
     T1: { model: "gemini-4-neon", effort: high }
     T2: { model: "gemini-4-neon", effort: medium }
-    T3: { model: "gemini-4-neon", effort: low }
+    T3: { model: "gemini-helium", effort: low }
 
 escalation:
   # 같은 작업이 이 등급에서 이 횟수만큼 실패하면 한 등급 올린다
