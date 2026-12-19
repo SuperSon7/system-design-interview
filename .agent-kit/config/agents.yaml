@@ -1,0 +1,47 @@
+# 에이전트와 역할 배치
+# - 역할 id는 teams/*/TEAM.md의 roles[].id와 같아야 한다.
+# - order: 앞에서부터 시도. 앞 에이전트가 한도 부족·오류면 매니저가 다음으로 넘긴다(인계 노트 필수).
+# - 프로젝트에서 바꾸고 싶으면 프로젝트 agent-kit.yaml의 overrides.roles에 같은 형식으로 적는다.
+
+agents:
+  claude:
+    vendor: anthropic
+    cli: claude
+    strengths: [판단, 설계, 리뷰, 글]
+  codex:
+    vendor: openai
+    cli: codex
+    strengths: [구현량, GitHub 플러그인, 개인 스킬 다수]
+  antigravity:
+    vendor: google
+    cli: agy
+    strengths: [긴 컨텍스트, 이미지·화면 판단]
+
+roles:
+  manager:
+    order: [codex, claude]
+  pm:
+    order: [claude, codex]
+  retro:
+    order: [claude, codex]
+  designer:
+    order: [claude, codex]
+  design-reviewer:
+    order: [antigravity, claude]
+  ui-drafter:
+    order: [antigravity, codex]
+  developer:
+    order: [codex, claude]
+  reviewer:
+    # 구현한 developer와 다른 vendor 중에서 순서대로 고른다.
+    different_vendor_from: developer
+    order: [claude, codex, antigravity]
+  analyst:
+    order: [antigravity, claude]
+
+fallback:
+  # 한도 부족으로 보는 신호 (매니저가 worker 출력·종료 사유에서 확인)
+  quota_signals: ["rate limit", "usage limit", "quota", "429", "limit reached", "한도"]
+  # 같은 역할에서 다음 에이전트로 넘기기 전에 반드시 남아 있어야 하는 것
+  require: [handoff_note, pushed_branch]
+  # 모든 후보가 막히면: 인계 노트를 남기고 status:blocked + 사람에게 보고

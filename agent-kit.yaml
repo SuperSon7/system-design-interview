@@ -1,0 +1,32 @@
+# 이 프로젝트가 agent-kit을 어떻게 쓰는지. 고친 뒤에는 agent-kit sync <이 프로젝트 경로>
+kit_version: "0.1.0"
+project: "system-design"
+
+# 오케스트레이터: orca | manual
+orchestrator: orca
+
+# 켤 팀 (agent-kit/teams/ 폴더 이름)
+teams: [planning, design, dev]
+
+# Issue에 모드 라벨이 없을 때: delivery | portfolio
+default_mode: delivery
+
+# 회고·학습 근거 보관소. 비우면 프로젝트 docs/ 아래에 남긴다.
+archive: ""
+
+# 새 작업 공간(worktree)을 만들 때
+setup:
+  env_dirs: ["."]        # 기본 체크아웃에서 .env* 를 복사해 올 디렉터리들
+  install: []            # 돌릴 명령. 예: ["npm ci --prefix apps/frontend"]
+
+# 화면 캡처·디자인 검수
+design:
+  doc: DESIGN.md
+  app_url: http://localhost:3000
+  storage_state: .agent-kit/auth-state.json   # 로그인 화면 캡처용 세션 (git에 안 올림)
+  pages: []
+  # - { name: main, path: /, auth: false }
+
+# 역할 배치를 이 프로젝트에서만 바꿀 때 (config/agents.yaml과 같은 형식)
+overrides:
+  roles: {}

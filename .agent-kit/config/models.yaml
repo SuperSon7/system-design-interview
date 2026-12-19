@@ -1,0 +1,29 @@
+# 작업 등급 → 도구별 모델
+# 스킬과 팀 정의에는 등급(T1/T2/T3)만 적고, 실제 모델은 여기서만 연결한다.
+# 모델 이름이 바뀌면 이 파일만 고친다.
+#
+# T1: 기획 판단, 설계 결정, 핵심 코드 리뷰, 매니저의 갈림길 판단
+# T2: 일반 구현, 화면 구현, 디자인 검수, 2차 리뷰, 분석
+# T3: 정리·요약·포맷, 라벨링, 문서 동기화, 단순 반복
+#
+# effort: 추론 강도를 지원하는 도구에서 쓴다 (low | medium | high).
+# TODO 표시는 각 CLI에서 실제 이름을 확인해 채운다 (codex: /model, agy: /model 또는 설정).
+
+tiers:
+  claude:
+    T1: { model: opus }      # Claude Code 별칭. 버전이 바뀌어도 그대로 동작
+    T2: { model: sonnet }
+    T3: { model: haiku }
+  codex:
+    T1: { model: "TODO-codex-top",  effort: high }    # 예: 지금 쓰는 최상위 모델
+    T2: { model: "TODO-codex-top",  effort: medium }
+    T3: { model: "TODO-codex-mini", effort: low }
+  antigravity:
+    T1: { model: "TODO-agy-pro" }
+    T2: { model: "TODO-agy-pro" }
+    T3: { model: "TODO-agy-flash" }
+
+escalation:
+  # 같은 작업이 이 등급에서 이 횟수만큼 실패하면 한 등급 올린다
+  after_failures: 2
+  max_tier: T1

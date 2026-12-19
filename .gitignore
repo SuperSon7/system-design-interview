@@ -7,3 +7,8 @@ dist/
 coverage/
 *.log
 .DS_Store
+
+# agent-kit (local only)
+.agent-kit/screenshots/
+.agent-kit/auth-state.json
+.token-usage/
