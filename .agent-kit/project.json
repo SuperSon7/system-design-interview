@@ -1,0 +1,29 @@
+{
+  "kit_version": "0.1.0",
+  "project": "system-design",
+  "orchestrator": "orca",
+  "teams": [
+    "planning",
+    "design",
+    "dev"
+  ],
+  "default_mode": "delivery",
+  "archive": "",
+  "setup": {
+    "env_dirs": [
+      "."
+    ],
+    "install": []
+  },
+  "design": {
+    "doc": "DESIGN.md",
+    "app_url": "http://localhost:3000",
+    "storage_state": ".agent-kit/auth-state.json",
+    "pages": []
+  },
+  "overrides": {
+    "roles": {}
+  },
+  "generatedFrom": "agent-kit.yaml",
+  "kit": "0.1.1"
+}
