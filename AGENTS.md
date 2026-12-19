@@ -24,7 +24,7 @@
 ## Design
 디자인 기준 문서: `DESIGN.md`
 
-<!-- agent-kit:begin v0.1.0 — 이 블록은 agent-kit sync가 관리한다. 직접 고치지 말고 프로젝트 규칙은 블록 밖에 쓴다. -->
+<!-- agent-kit:begin v0.1.1 — 이 블록은 agent-kit sync가 관리한다. 직접 고치지 말고 프로젝트 규칙은 블록 밖에 쓴다. -->
 ## Agent team (agent-kit)
 
 켜진 팀: planning, design, dev · 오케스트레이터: orca · 기본 모드: delivery
@@ -32,6 +32,8 @@
 상태·라벨 `.agent-kit/core/STATE.md`, 안전 `.agent-kit/core/SAFETY.md`, 인계 `.agent-kit/core/HANDOFF.md`.
 이 블록과 블록 밖 프로젝트 규칙이 충돌하면 블록 밖 규칙을 따른다.
 
+디자인 작업은 `.agent-kit/teams/design/TEAM.md`와 `.agent-kit/skills/`의 `design-spec`, `ui-draft`, `design-review`를 우선한다.
+적용 전후 같은 상태의 캡처로 독립 검수하고, 시각 품질과 기능을 따로 판정한다. 최종 시각 승인은 사람이 한다.
 ### 일의 단위
 1. 일은 GitHub Issue 단위로 한다. Issue 하나 = 브랜치 하나 = 작업 공간 하나 = PR 하나.
 2. 수용 기준이 없는 Issue는 구현하지 않는다. `needs-spec` 라벨을 요청하고 멈춘다.

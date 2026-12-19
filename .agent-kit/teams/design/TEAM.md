@@ -4,7 +4,7 @@ stage: 30
 roles:
   - id: designer
     tier: T1
-    skills: [design-spec, design-director, impeccable, design-ai-pipeline]
+    skills: [design-spec, design-reference-library, design-director, impeccable, design-ai-pipeline]
   - id: design-reviewer
     tier: T2
     skills: [design-review, web-design-guidelines, impeccable]
@@ -30,18 +30,39 @@ roles:
 ## 역할
 ### designer (T1)
 - 하는 일: 방향 잡기, 화면 스펙, DESIGN.md 관리
-- 방법: `design-director`의 1단계(방향)까지만. 시각 판단은 `impeccable`(shape, critique), 진행 중인 `design-ai-pipeline`이 있으면 그 단계와 선택된 방향을 따른다. 기존 토큰·컴포넌트를 먼저 쓰고 새 토큰은 제안만.
-- 완료 기준: 개발자가 질문 없이 구현할 수 있는 화면 스펙, 네 가지 상태가 정의됨, 검수 포인트 3~5개
+- 방법: `design-spec`. 스펙마다 경량/개편 트랙을 고르고, 개편이면 실제 화면 레퍼런스 2~3개의 채택·제외 근거를 적용할 화면 요소에 연결한다. 기존 토큰·컴포넌트를 먼저 쓰고 새 토큰은 제안만.
+- 완료 기준: 개발자가 질문 없이 구현할 수 있는 화면 스펙, 네 가지 상태가 정의됨, 검수 포인트 3~5개, 기존 화면이면 적용 전 캡처
 
 ### design-reviewer (T2)
-- 하는 일: PR 브랜치를 실제로 띄워 데스크톱·모바일 캡처를 보고 검수
-- 방법: `design-review` 스킬, `web-design-guidelines`(접근성·포커스·폼·reduced motion 규칙), `impeccable`의 audit/critique. 코드만 읽고 디자인을 판단하지 않는다.
-- 완료 기준: 스펙 검수 포인트별 판정, 규칙 위반은 `파일:줄`, 캡처한 뷰포트 명시
+- 하는 일: PR을 실제로 띄워 데스크톱·모바일 캡처를 보고 검수
+- 방법: `design-review`. 스펙·시안·구현 담당과 다른 에이전트가 새 세션에서 맡는다. 시각 판정을 먼저 기록하고 기능·규칙을 따로 판정한다. 코드만 읽고 디자인을 판단하지 않는다.
+- 완료 기준: 같은 상태의 전후 캡처 쌍, 시각·기능 각각의 판정, 규칙 위반은 `파일:줄`
 
 ### ui-drafter (T2)
 - 하는 일: 방향이 열려 있는 개편에서 구조가 다른 시안 2~3개
-- 방법: `ui-draft` 스킬, `impeccable`
-- 완료 기준: 시안별 의도·장단점·추천, 프로덕션 코드와 분리
+- 방법: `ui-draft` (항상 개편 트랙)
+- 완료 기준: 시안별 의도·장단점·반영한 레퍼런스 근거·추천, 프로덕션 코드와 분리
+
+## 공통 규칙
+- 프로젝트 `.agent-kit/skills/`의 `design-spec`, `ui-draft`, `design-review`를 우선한다. 외부 스킬(`design-director`, `design-ai-pipeline`, `design-reference-library`, `impeccable`)은 보조 자료다.
+- 은유는 화면에서 무엇이 바뀌는지로 풀어 적을 수 있을 때만 쓴다.
+- 색·서체·톤·밀도는 사람이 `DESIGN.md`에서 정한다. 키트 문서는 절차와 최저 기준만 정한다.
+- 개발자는 PR에 적용 후 캡처를 남긴다. 개편 트랙이면 근거 ID별로 반영한 화면 요소와 미반영 이유도 적는다.
+
+### Impeccable 단계 (개편 트랙에서 필요한 것만)
+이름은 upstream(`pbakaus/impeccable`) 명령 그대로다. Claude는 `/impeccable <단계> <대상>`, Codex는 `$impeccable <단계> <대상>`. `detect`만 별도 CLI(`impeccable detect <경로 또는 URL>`)이며 없으면 설치하지 않고 건너뛴다.
+
+| 단계 | 담당 | 쓸 때 | 남길 것 |
+|---|---|---|---|
+| `init` | designer | `DESIGN.md`가 없고 사람이 생성을 승인함 | 생성한 문서 |
+| `shape` (기획 부분만) | designer | 방향 미정 | 레퍼런스에서 나온 화면 변화 가설 |
+| `bolder` | ui-drafter | 핵심 행동이 눈에 안 띔 | 바뀐 요소와 전후 캡처 |
+| `polish` | ui-drafter | 고른 시안에 정렬·간격 문제가 남음 | 수정 목록과 전후 캡처 |
+| `critique` | design-reviewer | 비교할 화면이 있음 | 캡처명과 위계 문제 |
+| `audit` | design-reviewer | 접근성·반응형에 영향 | 뷰포트별 위치와 재현법 |
+| `detect` | design-reviewer | 웹 화면이고 CLI가 있음 | 탐지 항목과 수용 여부 |
+
+탐지·평가 결과는 시각 판정을 대신하지 않고 취향을 강제하지 않는다.
 
 ## 이 팀이 관여하는 조건
 - Issue에 `team:design` 라벨이 있을 때. 화면 스펙이 이미 있으면 구현 전 단계는 건너뛰고 검수만.

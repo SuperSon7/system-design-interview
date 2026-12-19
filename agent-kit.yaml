@@ -1,5 +1,5 @@
 # 이 프로젝트가 agent-kit을 어떻게 쓰는지. 고친 뒤에는 agent-kit sync <이 프로젝트 경로>
-kit_version: "0.1.0"
+kit_version: "0.1.1"
 project: "system-design"
 
 # 오케스트레이터: orca | manual
