@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>시안 C · 문서·ADR & 보드 좌우 분할 + 하단 AI 제안 트레이 — 실무 시스템 설계 도구</title>
+  <style>
+    :root {
+      --bg-app: #f5f5f4;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f5f5f4;
+      --bg-canvas: #fafaf9;
+      --border-default: #e2e2df;
+      --border-strong: #c8c7c2;
+      --text-primary: #1c1917;
+      --text-secondary: #57534e;
+      --text-muted: #78716c;
+      --accent: #4338ca;
+      --accent-soft: #eef2ff;
+      --accent-border: #c7d2fe;
+
+      --diff-add-bg: #ecfdf5;
+      --diff-add-border: #059669;
+      --diff-add-text: #065f46;
+      --diff-mod-bg: #fffbeb;
+      --diff-mod-border: #d97706;
+      --diff-mod-text: #92400e;
+      --diff-del-bg: #fef2f2;
+      --diff-del-border: #dc2626;
+      --diff-del-text: #991b1b;
+      --diff-conflict-bg: #fdf2f8;
+      --diff-conflict-border: #be185d;
+      --diff-conflict-text: #9d174d;
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      background: var(--bg-app);
+      font-size: 14px;
+      line-height: 1.55;
+      word-break: keep-all;
+    }
+
+    button, input { font: inherit; color: inherit; }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    /* 상단 헤더 + 좌우 분할(문서/ADR 44% | 보드 56%) + 하단 도킹 AI 대화·제안 트레이 */
+    .app-shell {
+      display: grid;
+      grid-template-rows: 50px 1fr 228px;
+      height: 100vh;
+      min-width: 1180px;
+      overflow: hidden;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-default);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .draft-badge {
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: #1c1917;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-default);
+      background: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { background: var(--bg-subtle); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .btn-accept { background: #059669; border-color: #059669; color: #ffffff; }
+    .btn-reject { background: #ffffff; border-color: #dc2626; color: #b91c1c; }
+
+    /* 중앙 분할 영역: 좌측 살아있는 설계 문서·ADR / 우측 아키텍처 보드 */
+    .split-main {
+      display: grid;
+      grid-template-columns: 44% 56%;
+      min-height: 0;
+    }
+
+    /* 좌측: 설계 문서 & ADR 패인 */
+    .doc-pane {
+      display: grid;
+      grid-template-rows: 40px 1fr;
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border-default);
+      min-height: 0;
+    }
+
+    .doc-tabs {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border-default);
+      background: #fafaf9;
+      overflow-x: auto;
+    }
+
+    .doc-tab {
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      padding: 9px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .doc-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    .doc-content {
+      overflow-y: auto;
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .doc-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .doc-section-head h2 {
+      margin: 0;
+      font-size: 15px;
+    }
+
+    .stage-chip {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+
+    .spec-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .spec-box {
+      padding: 9px 11px;
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-sm);
+      background: #fafaf9;
+      font-size: 12px;
+    }
+
+    .spec-box strong { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 2px; }
+
+    /* ADR 카드 + AI 제안 반영 예정 미리보기 */
+    .adr-card {
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      background: #ffffff;
+    }
+
+    .adr-card.draft-diff {
+      background: var(--diff-add-bg);
+      border: 1.5px dashed var(--diff-add-border);
+    }
+
+    [data-proposal-state="accepted"] .adr-card.draft-diff {
+      background: #ffffff;
+      border: 1.5px solid var(--diff-add-border);
+    }
+    [data-proposal-state="rejected"] .adr-card.draft-diff { display: none; }
+
+    .adr-title {
+      font-weight: 700;
+      font-size: 13px;
+      margin: 0 0 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .adr-meta {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(5, 150, 105, 0.14);
+      color: var(--diff-add-text);
+    }
+
+    .adr-card p {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    /* 우측: 아키텍처 보드 패인 */
+    .board-pane {
+      display: grid;
+      grid-template-rows: 40px 1fr;
+      min-height: 0;
+    }
+
+    .board-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      background: #fafaf9;
+      border-bottom: 1px solid var(--border-default);
+      font-size: 12px;
+    }
+
+    .board-canvas {
+      position: relative;
+      background-color: var(--bg-canvas);
+      background-image: radial-gradient(#d6d3d1 1px, transparent 1px);
+      background-size: 18px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .board-status-pill {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: #fffbeb;
+      border: 1.5px dashed #d97706;
+      color: #92400e;
+    }
+    .board-status-pill[data-state="accepted"] { background: var(--diff-add-bg); border: 1.5px solid var(--diff-add-border); color: var(--diff-add-text); }
+    .board-status-pill[data-state="rejected"] { background: #f5f5f4; border: 1.5px solid var(--border-strong); color: var(--text-secondary); }
+    .board-status-pill[data-state="conflict"] { background: var(--diff-conflict-bg); border: 2px double var(--diff-conflict-border); color: var(--diff-conflict-text); }
+
+    .diagram-svg { width: 720px; height: 340px; overflow: visible; }
+    .node-box { fill: #ffffff; stroke: #a8a29e; stroke-width: 1.5; rx: 8; }
+    .node-kind { font-size: 10px; font-weight: 700; fill: #78716c; }
+    .node-title { font-size: 12.5px; font-weight: 700; fill: #1c1917; }
+    .node-sub { font-size: 10.5px; fill: #57534e; }
+    .edge-line { fill: none; stroke: #78716c; stroke-width: 1.75; }
+
+    .diff-add-node .node-box { fill: var(--diff-add-bg); stroke: var(--diff-add-border); stroke-width: 2; stroke-dasharray: 7 4; }
+    .diff-add-edge { stroke: var(--diff-add-border); stroke-width: 2.2; stroke-dasharray: 7 4; }
+    .diff-mod-edge { stroke: var(--diff-mod-border); stroke-width: 2.2; stroke-dasharray: 2 4; }
+    .diff-del-edge { stroke: var(--diff-del-border); stroke-width: 1.8; stroke-dasharray: 4 4; }
+
+    [data-proposal-state="accepted"] .diff-add-node .node-box { fill: #ffffff; stroke: #059669; stroke-dasharray: none; }
+    [data-proposal-state="accepted"] .diff-add-edge,
+    [data-proposal-state="accepted"] .diff-mod-edge { stroke: #57534e; stroke-dasharray: none; }
+    [data-proposal-state="accepted"] .diff-del-group,
+    [data-proposal-state="accepted"] .diff-badge-preview { display: none; }
+
+    [data-proposal-state="rejected"] .diff-add-group,
+    [data-proposal-state="rejected"] .diff-mod-group,
+    [data-proposal-state="rejected"] .diff-del-badge { display: none; }
+    [data-proposal-state="rejected"] .diff-del-edge { stroke: #78716c; stroke-dasharray: none; }
+
+    .conflict-overlay { display: none; }
+    [data-proposal-state="conflict"] .conflict-overlay { display: block; }
+
+    /* 하단 도킹 AI 대화 + 제안 Diff 트레이 (보드·문서 동시 변경 검토) */
+    .bottom-tray {
+      display: grid;
+      grid-template-columns: 44% 56%;
+      background: var(--bg-surface);
+      border-top: 2px solid var(--border-strong);
+      min-height: 0;
+    }
+
+    .tray-chat {
+      padding: 12px 16px;
+      border-right: 1px solid var(--border-default);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .tray-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .mini-chat {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .mini-chat p { margin: 0; }
+
+    .tray-input {
+      display: flex;
+      gap: 6px;
+    }
+
+    .tray-input input {
+      flex: 1;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 6px 10px;
+      font-size: 12.5px;
+    }
+
+    .tray-diff {
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      background: #fcfcfb;
+    }
+
+    .state-switcher {
+      display: flex;
+      gap: 3px;
+      background: var(--bg-subtle);
+      padding: 2px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-default);
+    }
+
+    .state-tab {
+      border: 0;
+      background: transparent;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .state-tab.active { background: #ffffff; color: var(--text-primary); }
+
+    .diff-columns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-size: 11.5px;
+    }
+
+    .diff-item {
+      padding: 5px 8px;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .diff-item.add { background: var(--diff-add-bg); border: 1px dashed var(--diff-add-border); color: var(--diff-add-text); }
+    .diff-item.mod { background: var(--diff-mod-bg); border: 1px dotted var(--diff-mod-border); color: var(--diff-mod-text); }
+    .diff-item.del { background: var(--diff-del-bg); border: 1px dashed var(--diff-del-border); color: var(--diff-del-text); text-decoration: line-through; }
+    .diff-item.con { grid-column: 1 / -1; background: var(--diff-conflict-bg); border: 2px double var(--diff-conflict-border); color: var(--diff-conflict-text); font-weight: 600; }
+
+    .tray-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <!-- 시안 C: 문서·ADR & 보드 좌우 분할 + 하단 AI 제안 트레이 (데스크톱 1440x900 기준, 모바일 지원 범위는 사람 확인 필요) -->
+  <div class="app-shell" id="app" data-proposal-state="preview">
+    <header class="topbar">
+      <div class="brand">
+        <span class="draft-badge">시안 C · 문서·보드 분할</span>
+        <strong>URL 단축 서비스 — 설계 문서 &amp; 보드</strong>
+        <span style="font-size:12px; color:var(--text-muted);" id="board-version">보드 v12 · ADR 2건</span>
+      </div>
+      <div class="topbar-right">
+        <span style="font-size:11.5px; color:var(--text-muted);">모바일 배치: 사람 확인 필요</span>
+        <button class="btn" type="button">Mermaid 미리보기</button>
+        <button class="btn btn-primary" type="button">Markdown 패키지 내보내기</button>
+      </div>
+    </header>
+
+    <!-- 좌측 설계 문서/ADR | 우측 보드 -->
+    <main class="split-main">
+      <section class="doc-pane" aria-label="설계 문서 및 결정 기록(ADR)">
+        <nav class="doc-tabs" aria-label="설계 단계 문서 탭 (자유 이동)">
+          <button class="doc-tab" type="button">1. 요구사항 ✓</button>
+          <button class="doc-tab" type="button">2. 규모 추정 ✓</button>
+          <button class="doc-tab" type="button">3. 상위 구조 ✓</button>
+          <button class="doc-tab active" type="button" aria-current="page">4·5. 상세·ADR</button>
+          <button class="doc-tab" type="button">6. 리스크</button>
+          <button class="doc-tab" type="button">7. 산출물</button>
+        </nav>
+
+        <div class="doc-content">
+          <div class="doc-section-head">
+            <h2>상세 설계 및 아키텍처 결정 기록 (ADR)</h2>
+            <span class="stage-chip">보드와 실시간 연결</span>
+          </div>
+
+          <div class="spec-grid">
+            <div class="spec-box">
+              <strong>핵심 제약 (1~2단계)</strong>
+              읽기:쓰기 100:1 · 읽기 10,000 QPS · p99 &lt; 50ms
+            </div>
+            <div class="spec-box">
+              <strong>미확인 항목 (6단계 예정)</strong>
+              캐시 장애 시 Thundering Herd 방어 전략
+            </div>
+          </div>
+
+          <article class="adr-card">
+            <h3 class="adr-title">
+              <span>ADR-01 · 단축 키 생성에 Base62 + 분산 시퀀스 사용</span>
+              <span style="font-size:11px; color:var(--text-muted);">확정</span>
+            </h3>
+            <p>충돌 재시도 비용이 없는 결정적 7자리 키(62^7 ≈ 3.5조)를 채택한다. 트레이드오프: 순차 예측 가능성은 해시 솔트 또는 접근 제어로 보완.</p>
+          </article>
+
+          <article class="adr-card draft-diff" aria-label="제안 #P-04에 연동된 ADR 초안">
+            <h3 class="adr-title">
+              <span>[+ 추가 예정] ADR-02 · 읽기 경로에 Cache-Aside Redis 도입</span>
+              <span class="adr-meta">제안 #P-04 연동</span>
+            </h3>
+            <p>수락 시 보드 변경과 함께 이 결정 기록이 문서에 추가됩니다. 근거: 인기 URL 편중 트래픽의 DB 부하 75~80% 절감. 대안(PostgreSQL Read Replica) 대비 지연 시간 및 비용 유리.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="board-pane" aria-label="아키텍처 보드">
+        <div class="board-bar">
+          <div>
+            <strong>아키텍처 보드</strong>
+            <span style="color:var(--text-muted); margin-left:8px;">선택(V) · 노드(R) · 연결(A) · ↶ 실행취소</span>
+          </div>
+          <span style="color:var(--text-muted);">100% · 자동 저장</span>
+        </div>
+
+        <div class="board-canvas">
+          <div class="board-status-pill" id="board-pill" data-state="preview" role="status">
+            ◈ 제안 #P-04 미리보기 중 (수락 전 보드 불변)
+          </div>
+
+          <svg class="diagram-svg" viewBox="0 0 720 330" role="img" aria-label="URL 단축 서비스 보드 diff 미리보기">
+            <defs>
+              <marker id="c-base" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9 z" fill="#78716c"/></marker>
+              <marker id="c-add" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9 z" fill="#059669"/></marker>
+              <marker id="c-mod" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9 z" fill="#d97706"/></marker>
+              <marker id="c-del" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9 z" fill="#dc2626"/></marker>
+            </defs>
+
+            <path class="edge-line" d="M 122 115 L 168 115" marker-end="url(#c-base)"/>
+            <path class="edge-line" d="M 300 115 L 346 115" marker-end="url(#c-base)"/>
+
+            <g class="diff-del-group">
+              <path class="edge-line diff-del-edge" d="M 484 102 L 580 102" marker-end="url(#c-del)"/>
+            </g>
+
+            <g class="diff-mod-group">
+              <path class="edge-line diff-mod-edge" d="M 484 128 L 580 128" marker-end="url(#c-mod)"/>
+            </g>
+
+            <g class="diff-add-group">
+              <path class="edge-line diff-add-edge" d="M 415 152 L 415 218" marker-end="url(#c-add)"/>
+            </g>
+
+            <g transform="translate(8, 80)">
+              <rect class="node-box" width="114" height="70"/>
+              <text class="node-kind" x="10" y="20">CLIENT</text>
+              <text class="node-title" x="10" y="39">클라이언트</text>
+              <text class="node-sub" x="10" y="56">100:1 읽기</text>
+            </g>
+
+            <g transform="translate(168, 80)">
+              <rect class="node-box" width="132" height="70"/>
+              <text class="node-kind" x="10" y="20">EDGE</text>
+              <text class="node-title" x="10" y="39">API Gateway</text>
+              <text class="node-sub" x="10" y="56">Rate Limit</text>
+            </g>
+
+            <g transform="translate(346, 80)">
+              <rect class="node-box" width="138" height="72"/>
+              <text class="node-kind" x="10" y="20">SERVICE</text>
+              <text class="node-title" x="10" y="39">URL Service</text>
+              <text class="node-sub" x="10" y="56">Base62 · 리다이렉트</text>
+            </g>
+
+            <g transform="translate(580, 80)">
+              <rect class="node-box" width="132" height="72"/>
+              <text class="node-kind" x="10" y="20">DATABASE</text>
+              <text class="node-title" x="10" y="39">PostgreSQL</text>
+              <text class="node-sub" x="10" y="56">Primary 매핑</text>
+            </g>
+
+            <g class="diff-add-group diff-add-node" transform="translate(330, 222)">
+              <rect class="node-box" width="174" height="76"/>
+              <g class="diff-badge-preview">
+                <rect x="10" y="-10" width="68" height="18" rx="4" fill="#059669"/>
+                <text x="44" y="2" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">+ 추가 제안</text>
+              </g>
+              <text class="node-kind" x="10" y="22">CACHE · AI 제안</text>
+              <text class="node-title" x="10" y="42">Redis Cache</text>
+              <text class="node-sub" x="10" y="60">LRU · TTL 24h</text>
+            </g>
+
+            <!-- 최상단 diff 배지 (겹침 방지) -->
+            <g class="diff-del-group diff-del-badge">
+              <rect x="490" y="68" width="84" height="19" rx="4" fill="#fef2f2" stroke="#dc2626" stroke-dasharray="3 2"/>
+              <text x="532" y="81" text-anchor="middle" font-size="10" font-weight="700" fill="#991b1b" text-decoration="line-through">- 직접 읽기</text>
+            </g>
+            <g class="diff-mod-group diff-badge-preview">
+              <rect x="488" y="140" width="88" height="19" rx="4" fill="#fffbeb" stroke="#d97706" stroke-dasharray="2 2"/>
+              <text x="532" y="153" text-anchor="middle" font-size="10" font-weight="700" fill="#92400e">~ Miss/쓰기</text>
+            </g>
+            <g class="diff-add-group diff-badge-preview">
+              <rect x="426" y="176" width="104" height="19" rx="4" fill="#ecfdf5" stroke="#059669" stroke-dasharray="4 2"/>
+              <text x="478" y="189" text-anchor="middle" font-size="10" font-weight="700" fill="#065f46">+ Cache-Aside</text>
+            </g>
+
+            <g class="conflict-overlay" transform="translate(350, 38)">
+              <rect x="0" y="0" width="210" height="30" rx="6" fill="#fdf2f8" stroke="#be185d" stroke-width="2"/>
+              <text x="105" y="19" text-anchor="middle" font-size="10.5" font-weight="700" fill="#9d174d">! 충돌: v12→v13 불일치 차단</text>
+            </g>
+          </svg>
+        </div>
+      </section>
+    </main>
+
+    <!-- 하단 도킹 트레이: 좌측 AI 대화 / 우측 보드+ADR 동시 제안 Diff 리뷰 -->
+    <section class="bottom-tray" aria-label="AI 대화 및 제안 검토 트레이">
+      <div class="tray-chat">
+        <div class="tray-head">
+          <span>AI 설계 대화</span>
+          <span style="font-weight:500; color:var(--text-muted);">문서 + 보드 v12 함께 참조</span>
+        </div>
+        <div class="mini-chat">
+          <p><strong>나:</strong> 읽기 100:1, p99 50ms 목표인데 DB 읽기 병목을 줄일 제안을 줘.</p>
+          <p><strong>AI:</strong> Cache-Aside Redis 추가와 ADR-02 초안을 제안 #P-04로 묶었습니다. 우측에서 diff를 확인하고 수락해 주세요.</p>
+        </div>
+        <form class="tray-input" onsubmit="return false;">
+          <input type="text" placeholder="설계 질문, ADR 보강, 또는 대안 비교 요청…" aria-label="AI 대화 입력">
+          <button class="btn btn-primary" type="submit">전송</button>
+        </form>
+      </div>
+
+      <div class="tray-diff" aria-label="제안 #P-04 diff 요약 및 수락/거절">
+        <div class="tray-head">
+          <span>제안 #P-04 · Redis 캐시 추가 (보드 + ADR 동시 미리보기)</span>
+          <div class="state-switcher" role="group" aria-label="제안 상태 전환">
+            <button class="state-tab active" type="button" data-set-state="preview">미리보기</button>
+            <button class="state-tab" type="button" data-set-state="accepted">수락</button>
+            <button class="state-tab" type="button" data-set-state="rejected">거절</button>
+            <button class="state-tab" type="button" data-set-state="conflict">충돌</button>
+          </div>
+        </div>
+
+        <div class="diff-columns" id="diff-columns">
+          <div class="diff-item add"><strong>[+ 추가]</strong> 노드: Redis Cache · 연결: Cache-Aside</div>
+          <div class="diff-item add"><strong>[+ 추가]</strong> 문서: ADR-02 캐시 도입 결정 기록</div>
+          <div class="diff-item mod"><strong>[~ 변경]</strong> 연결: PostgreSQL (Miss/쓰기 조회)</div>
+          <div class="diff-item del"><strong>[- 삭제]</strong> 연결: PostgreSQL 동기 직접 읽기</div>
+        </div>
+
+        <div class="tray-actions">
+          <span style="font-size:11.5px; color:var(--text-muted);" id="tray-status">대기 중 · 수락 전까지 보드(v12)와 문서는 바뀌지 않습니다</span>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-reject" type="button" id="btn-reject">거절</button>
+            <button class="btn btn-accept" type="button" id="btn-accept">보드·ADR 함께 수락</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const app = document.getElementById('app');
+    const pill = document.getElementById('board-pill');
+    const cols = document.getElementById('diff-columns');
+    const status = document.getElementById('tray-status');
+    const version = document.getElementById('board-version');
+    const tabs = document.querySelectorAll('[data-set-state]');
+
+    const defaultCols = cols.innerHTML;
+    const conflictCols = '<div class="diff-item con">[! 충돌] 제안 기준(v12) 이후 보드가 v13으로 변경되어 자동 적용이 차단되었습니다. 최신 보드 기준으로 제안을 재생성하세요.</div>';
+
+    const copy = {
+      preview: { p: '◈ 제안 #P-04 미리보기 중 (수락 전 보드 불변)', s: '대기 중 · 수락 전까지 보드(v12)와 문서는 바뀌지 않습니다', v: '보드 v12 · ADR 2건' },
+      accepted: { p: '✓ 제안 #P-04 수락됨 (보드 v13 · ADR-02 반영)', s: '수락 완료 · 보드 v13과 ADR-02에 반영되었습니다', v: '보드 v13 · ADR 3건' },
+      rejected: { p: '✕ 제안 #P-04 거절됨 (보드 v12 유지)', s: '거절됨 · 보드와 문서는 변경되지 않았습니다', v: '보드 v12 · ADR 2건' },
+      conflict: { p: '! 충돌 발생 · v12→v13 불일치', s: '! 충돌 감지 · 자동 적용 차단됨', v: '보드 v13 · ADR 2건' }
+    };
+
+    function setState(s) {
+      app.dataset.proposalState = s;
+      pill.dataset.state = s;
+      pill.textContent = copy[s].p;
+      status.textContent = copy[s].s;
+      version.textContent = copy[s].v;
+      cols.innerHTML = s === 'conflict' ? conflictCols : defaultCols;
+      tabs.forEach(t => t.classList.toggle('active', t.dataset.setState === s));
+    }
+
+    tabs.forEach(b => b.addEventListener('click', () => setState(b.dataset.setState)));
+    document.getElementById('btn-accept').addEventListener('click', () => setState('accepted'));
+    document.getElementById('btn-reject').addEventListener('click', () => setState('rejected'));
+  </script>
+</body>
+</html>

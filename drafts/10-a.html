@@ -1,0 +1,1124 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>시안 A · 보드 중심 + 우측 AI 대화·제안 패널 — 실무 시스템 설계 도구</title>
+  <style>
+    /* DESIGN.md 토큰 제안 기반 (확정 전 시안용) */
+    :root {
+      --bg-app: #f6f7f9;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f1f3f6;
+      --bg-canvas: #fafbfc;
+      --border-default: #dfe3ea;
+      --border-strong: #c4ccd8;
+      --text-primary: #111827;
+      --text-secondary: #4b5563;
+      --text-muted: #6b7280;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+
+      /* Diff 상태 토큰 (색 + 기호 + 선 스타일 병용) */
+      --diff-add-bg: #ecfdf5;
+      --diff-add-border: #059669;
+      --diff-add-text: #065f46;
+
+      --diff-mod-bg: #fffbeb;
+      --diff-mod-border: #d97706;
+      --diff-mod-text: #92400e;
+
+      --diff-del-bg: #fef2f2;
+      --diff-del-border: #dc2626;
+      --diff-del-text: #991b1b;
+
+      --diff-conflict-bg: #fdf2f8;
+      --diff-conflict-border: #be185d;
+      --diff-conflict-text: #9d174d;
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --shadow-float: 0 4px 16px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      background: var(--bg-app);
+      font-size: 14px;
+      line-height: 1.5;
+      word-break: keep-all;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    button:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .app-shell {
+      display: grid;
+      grid-template-rows: 52px 1fr;
+      height: 100vh;
+      min-width: 1120px;
+      overflow: hidden;
+    }
+
+    /* 상단 슬림 헤더: 프로젝트명 + 자유 이동 단계 필 + 산출물 내보내기 */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 0 16px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-default);
+      z-index: 20;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .draft-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #111827;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .doc-title {
+      font-weight: 700;
+      font-size: 14px;
+      white-space: nowrap;
+    }
+
+    .doc-meta {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      padding: 2px 7px;
+      background: var(--bg-subtle);
+      border-radius: var(--radius-sm);
+    }
+
+    /* 컴팩트 단계 필 (순서 비강제 — 어디든 클릭 이동) */
+    .stage-strip {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-subtle);
+      padding: 3px;
+      border-radius: 999px;
+      border: 1px solid var(--border-default);
+    }
+
+    .stage-pill {
+      border: 0;
+      background: transparent;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .stage-pill:hover {
+      background: rgba(255, 255, 255, 0.7);
+      color: var(--text-primary);
+    }
+
+    .stage-pill.done::before {
+      content: "✓";
+      font-size: 11px;
+      color: var(--diff-add-border);
+      font-weight: 700;
+    }
+
+    .stage-pill.active {
+      background: var(--bg-surface);
+      color: var(--accent);
+      font-weight: 700;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-default);
+      background: var(--bg-surface);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: var(--bg-subtle); }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover { background: #1e40af; }
+
+    /* 메인 작업 영역: 보드 중심 (66%) + 우측 AI 대화/제안 패널 (34%) */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 440px;
+      height: 100%;
+      min-height: 0;
+    }
+
+    /* 좌측 캔버스 영역 */
+    .board-stage {
+      position: relative;
+      background-color: var(--bg-canvas);
+      background-image: radial-gradient(#d5dce6 1px, transparent 1px);
+      background-size: 20px 20px;
+      overflow: hidden;
+      border-right: 1px solid var(--border-default);
+    }
+
+    /* REF-01(Excalidraw) 반영: 상단 중앙 플로팅 도구 바 */
+    .floating-toolbar {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 6px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-float);
+      z-index: 10;
+    }
+
+    .tool-btn {
+      border: 0;
+      background: transparent;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .tool-btn:hover { background: var(--bg-subtle); color: var(--text-primary); }
+
+    .tool-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .tool-kbd {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      background: var(--bg-subtle);
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+
+    .tool-sep {
+      width: 1px;
+      height: 20px;
+      background: var(--border-default);
+      margin: 0 4px;
+    }
+
+    /* 제안 미리보기 상태 배너 (수락 전 보드 불변 명시) */
+    .preview-banner {
+      position: absolute;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: #fffbeb;
+      border: 1.5px dashed #d97706;
+      color: #78350f;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      z-index: 9;
+      white-space: nowrap;
+    }
+
+    .preview-banner[data-state="accepted"] {
+      background: var(--diff-add-bg);
+      border: 1.5px solid var(--diff-add-border);
+      color: var(--diff-add-text);
+    }
+
+    .preview-banner[data-state="rejected"] {
+      background: var(--bg-subtle);
+      border: 1.5px solid var(--border-strong);
+      color: var(--text-secondary);
+    }
+
+    .preview-banner[data-state="conflict"] {
+      background: var(--diff-conflict-bg);
+      border: 2px double var(--diff-conflict-border);
+      color: var(--diff-conflict-text);
+    }
+
+    /* 캔버스 다이어그램 레이어 */
+    .diagram-layer {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .diagram-svg {
+      width: 920px;
+      height: 560px;
+      overflow: visible;
+    }
+
+    /* SVG 노드/엣지 기본 스타일 */
+    .node-box {
+      fill: #ffffff;
+      stroke: #94a3b8;
+      stroke-width: 1.5;
+      rx: 10;
+      filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.06));
+    }
+
+    .node-kind {
+      font-size: 10.5px;
+      font-weight: 700;
+      fill: #64748b;
+      letter-spacing: 0.04em;
+    }
+
+    .node-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      fill: #0f172a;
+    }
+
+    .node-sub {
+      font-size: 11.5px;
+      fill: #475569;
+    }
+
+    .port-dot {
+      fill: #ffffff;
+      stroke: #64748b;
+      stroke-width: 1.5;
+    }
+
+    .edge-line {
+      fill: none;
+      stroke: #64748b;
+      stroke-width: 1.75;
+    }
+
+    .edge-label-bg {
+      fill: #ffffff;
+      stroke: #e2e8f0;
+      stroke-width: 1;
+      rx: 4;
+    }
+
+    .edge-label {
+      font-size: 11px;
+      fill: #334155;
+      font-weight: 600;
+    }
+
+    /* Diff 시각 구분: 색 + 선 스타일(파선/점선/이중선) + 기호(+ / ~ / - / !) */
+    .diff-add-node .node-box {
+      fill: var(--diff-add-bg);
+      stroke: var(--diff-add-border);
+      stroke-width: 2;
+      stroke-dasharray: 7 4;
+    }
+
+    .diff-add-edge {
+      stroke: var(--diff-add-border);
+      stroke-width: 2.2;
+      stroke-dasharray: 7 4;
+    }
+
+    .diff-mod-edge {
+      stroke: var(--diff-mod-border);
+      stroke-width: 2.2;
+      stroke-dasharray: 2 4;
+    }
+
+    .diff-del-edge {
+      stroke: var(--diff-del-border);
+      stroke-width: 1.8;
+      stroke-dasharray: 4 4;
+      opacity: 0.85;
+    }
+
+    .diff-conflict-node .node-box {
+      fill: var(--diff-conflict-bg);
+      stroke: var(--diff-conflict-border);
+      stroke-width: 2.5;
+    }
+
+    /* 상태별 표시 제어 */
+    [data-proposal-state="accepted"] .diff-add-node .node-box {
+      fill: #ffffff;
+      stroke: #059669;
+      stroke-dasharray: none;
+    }
+    [data-proposal-state="accepted"] .diff-add-edge {
+      stroke: #475569;
+      stroke-dasharray: none;
+    }
+    [data-proposal-state="accepted"] .diff-mod-edge {
+      stroke: #475569;
+      stroke-dasharray: none;
+    }
+    [data-proposal-state="accepted"] .diff-del-group { display: none; }
+    [data-proposal-state="accepted"] .diff-badge-preview { display: none; }
+
+    [data-proposal-state="rejected"] .diff-add-group { display: none; }
+    [data-proposal-state="rejected"] .diff-mod-group { display: none; }
+    [data-proposal-state="rejected"] .diff-del-edge {
+      stroke: #64748b;
+      stroke-dasharray: none;
+      opacity: 1;
+    }
+    [data-proposal-state="rejected"] .diff-del-badge { display: none; }
+
+    [data-proposal-state="conflict"] .conflict-overlay { display: block; }
+    .conflict-overlay { display: none; }
+
+    /* 좌하단 컨트롤 (REF-01 Excalidraw 반영) */
+    .canvas-bottom-left {
+      position: absolute;
+      left: 16px;
+      bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 10;
+    }
+
+    .float-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-sm);
+      box-shadow: var(--shadow-float);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .icon-btn {
+      border: 0;
+      background: transparent;
+      padding: 4px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+      color: var(--text-secondary);
+    }
+    .icon-btn:hover { background: var(--bg-subtle); color: var(--text-primary); }
+
+    /* 우하단 범례 (색 외 기호/선 스타일 안내) */
+    .diff-legend {
+      position: absolute;
+      right: 16px;
+      bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 7px 12px;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-sm);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      box-shadow: var(--shadow-float);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-swatch {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 11px;
+    }
+
+    .swatch-add { background: var(--diff-add-bg); border: 1.5px dashed var(--diff-add-border); color: var(--diff-add-text); }
+    .swatch-mod { background: var(--diff-mod-bg); border: 1.5px dotted var(--diff-mod-border); color: var(--diff-mod-text); }
+    .swatch-del { background: var(--diff-del-bg); border: 1.5px dashed var(--diff-del-border); color: var(--diff-del-text); text-decoration: line-through; }
+    .swatch-con { background: var(--diff-conflict-bg); border: 2px double var(--diff-conflict-border); color: var(--diff-conflict-text); }
+
+    /* 우측 패널: AI 대화 + 활성 제안 diff 리뷰 */
+    .side-panel {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      background: var(--bg-surface);
+      min-height: 0;
+    }
+
+    .panel-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-default);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .panel-title {
+      font-weight: 700;
+      font-size: 13.5px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .state-switcher {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-subtle);
+      padding: 2px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-default);
+    }
+
+    .state-tab {
+      border: 0;
+      background: transparent;
+      padding: 3px 7px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .state-tab.active {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    .chat-stream {
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .msg {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .msg-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .msg-bubble {
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      font-size: 13px;
+      line-height: 1.55;
+      border: 1px solid var(--border-default);
+      background: var(--bg-subtle);
+    }
+
+    .msg.user .msg-bubble {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+
+    /* REF-02(GitHub PR Diff) 반영: AI 제안 diff 카드 */
+    .proposal-card {
+      border: 1.5px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+
+    .proposal-header {
+      padding: 10px 12px;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-default);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .proposal-title {
+      font-weight: 700;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .diff-counts {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cnt-add { color: var(--diff-add-text); }
+    .cnt-mod { color: var(--diff-mod-text); }
+    .cnt-del { color: var(--diff-del-text); }
+
+    .proposal-body {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .proposal-reason {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .diff-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .diff-row {
+      display: grid;
+      grid-template-columns: 54px 1fr;
+      align-items: start;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+    }
+
+    .diff-row.add {
+      background: var(--diff-add-bg);
+      border: 1px dashed var(--diff-add-border);
+      color: var(--diff-add-text);
+    }
+
+    .diff-row.mod {
+      background: var(--diff-mod-bg);
+      border: 1px dotted var(--diff-mod-border);
+      color: var(--diff-mod-text);
+    }
+
+    .diff-row.del {
+      background: var(--diff-del-bg);
+      border: 1px dashed var(--diff-del-border);
+      color: var(--diff-del-text);
+    }
+
+    .diff-row.del .diff-desc { text-decoration: line-through; }
+
+    .diff-tag {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .conflict-box {
+      display: none;
+      padding: 9px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--diff-conflict-bg);
+      border: 2px double var(--diff-conflict-border);
+      color: var(--diff-conflict-text);
+      font-size: 12px;
+    }
+
+    .conflict-box strong { display: block; margin-bottom: 2px; }
+
+    .proposal-footer {
+      padding: 10px 12px;
+      border-top: 1px solid var(--border-default);
+      background: #fcfcfd;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .proposal-status-text {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .proposal-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .btn-accept {
+      background: #059669;
+      border-color: #059669;
+      color: #ffffff;
+    }
+    .btn-accept:hover { background: #047857; }
+
+    .btn-reject {
+      background: #ffffff;
+      border-color: #dc2626;
+      color: #b91c1c;
+    }
+    .btn-reject:hover { background: #fef2f2; }
+
+    /* 하단 입력창 */
+    .composer {
+      padding: 12px 14px;
+      border-top: 1px solid var(--border-default);
+      background: var(--bg-surface);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .composer-context {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .composer-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .composer textarea {
+      flex: 1;
+      resize: none;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      font-size: 13px;
+      min-height: 44px;
+    }
+
+    .mobile-note {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <!-- 시안 A: 보드 중심 + 우측 AI 대화·제안 패널 (데스크톱 1440x900 기준, 모바일 지원 범위는 사람 확인 필요) -->
+  <div class="app-shell" id="app" data-proposal-state="preview">
+    <header class="topbar">
+      <div class="brand-group">
+        <span class="draft-tag">시안 A · 보드 중심</span>
+        <span class="doc-title">URL 단축 서비스 (ShortURL)</span>
+        <span class="doc-meta" id="board-version">보드 v12</span>
+      </div>
+
+      <nav class="stage-strip" aria-label="실무 설계 단계 (자유 이동)">
+        <button class="stage-pill done" type="button">1. 요구사항</button>
+        <button class="stage-pill done" type="button">2. 규모 추정</button>
+        <button class="stage-pill done" type="button">3. 상위 구조</button>
+        <button class="stage-pill active" type="button" aria-current="step">4. 상세 설계</button>
+        <button class="stage-pill" type="button">5. 트레이드오프·ADR</button>
+        <button class="stage-pill" type="button">6. 리스크 검토</button>
+        <button class="stage-pill" type="button">7. 산출물</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button class="btn" type="button">ADR 기록 (2)</button>
+        <button class="btn btn-primary" type="button">Markdown · Mermaid 내보내기</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- 넓은 아키텍처 보드 영역 -->
+      <section class="board-stage" aria-label="아키텍처 설계 보드">
+        <!-- REF-01 Excalidraw 스타일 상단 플로팅 도구 바 -->
+        <div class="floating-toolbar" role="toolbar" aria-label="보드 편집 도구">
+          <button class="tool-btn active" type="button">선택 <span class="tool-kbd">V</span></button>
+          <button class="tool-btn" type="button">서비스 <span class="tool-kbd">R</span></button>
+          <button class="tool-btn" type="button">데이터/캐시 <span class="tool-kbd">D</span></button>
+          <button class="tool-btn" type="button">연결선 <span class="tool-kbd">A</span></button>
+          <button class="tool-btn" type="button">메모 <span class="tool-kbd">T</span></button>
+          <span class="tool-sep" aria-hidden="true"></span>
+          <button class="tool-btn" type="button">자동 정렬</button>
+        </div>
+
+        <!-- 수락 전 보드 불변 안내 배너 -->
+        <div class="preview-banner" id="preview-banner" data-state="preview" role="status">
+          <span id="banner-icon">◈</span>
+          <span id="banner-text">제안 #P-04 미리보기 중 · 수락 전까지 실제 보드(v12)는 바뀌지 않습니다</span>
+        </div>
+
+        <!-- SVG 아키텍처 다이어그램 + Diff 오버레이 -->
+        <div class="diagram-layer">
+          <svg class="diagram-svg" viewBox="0 0 920 520" role="img" aria-label="URL 단축 서비스 아키텍처와 Redis 캐시 추가 제안 diff">
+            <defs>
+              <marker id="arr-base" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+              </marker>
+              <marker id="arr-add" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+              </marker>
+              <marker id="arr-mod" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/>
+              </marker>
+              <marker id="arr-del" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626"/>
+              </marker>
+            </defs>
+
+            <!-- 기존 연결선: Client -> API Gateway -> URL Service -->
+            <path class="edge-line" d="M 168 235 L 240 235" marker-end="url(#arr-base)"/>
+            <rect class="edge-label-bg" x="175" y="213" width="58" height="18"/>
+            <text class="edge-label" x="204" y="226" text-anchor="middle">HTTPS</text>
+
+            <path class="edge-line" d="M 406 235 L 480 235" marker-end="url(#arr-base)"/>
+            <rect class="edge-label-bg" x="413" y="213" width="60" height="18"/>
+            <text class="edge-label" x="443" y="226" text-anchor="middle">gRPC</text>
+
+            <!-- 삭제 제안(-) 연결선: URL Service -> PostgreSQL (동기 직접 읽기) -->
+            <g class="diff-del-group">
+              <path class="edge-line diff-del-edge" d="M 650 220 L 755 220" marker-end="url(#arr-del)"/>
+            </g>
+
+            <!-- 변경 제안(~) 연결선: URL Service -> PostgreSQL (Miss Fallback + 쓰기) -->
+            <g class="diff-mod-group">
+              <path class="edge-line diff-mod-edge" d="M 650 250 L 755 250" marker-end="url(#arr-mod)"/>
+            </g>
+
+            <!-- 추가 제안(+) 연결선: URL Service -> Redis Cache -->
+            <g class="diff-add-group">
+              <path class="edge-line diff-add-edge" d="M 565 280 L 565 352" marker-end="url(#arr-add)"/>
+            </g>
+
+            <!-- 노드 1: Client -->
+            <g transform="translate(20, 195)">
+              <rect class="node-box" width="148" height="80"/>
+              <text class="node-kind" x="14" y="24">CLIENT</text>
+              <text class="node-title" x="14" y="45">웹 / 모바일 클라이언트</text>
+              <text class="node-sub" x="14" y="64">읽기:쓰기 = 100:1</text>
+              <circle class="port-dot" cx="148" cy="40" r="4"/>
+            </g>
+
+            <!-- 노드 2: API Gateway -->
+            <g transform="translate(240, 195)">
+              <rect class="node-box" width="166" height="80"/>
+              <text class="node-kind" x="14" y="24">EDGE</text>
+              <text class="node-title" x="14" y="45">API Gateway</text>
+              <text class="node-sub" x="14" y="64">Rate Limit · 라우팅</text>
+              <circle class="port-dot" cx="0" cy="40" r="4"/>
+              <circle class="port-dot" cx="166" cy="40" r="4"/>
+            </g>
+
+            <!-- 노드 3: URL Service -->
+            <g transform="translate(480, 195)">
+              <rect class="node-box" width="170" height="85"/>
+              <text class="node-kind" x="14" y="24">SERVICE</text>
+              <text class="node-title" x="14" y="45">URL Service</text>
+              <text class="node-sub" x="14" y="65">Base62 인코딩 · 리다이렉트</text>
+              <circle class="port-dot" cx="0" cy="40" r="4"/>
+              <circle class="port-dot" cx="170" cy="25" r="4"/>
+              <circle class="port-dot" cx="170" cy="55" r="4"/>
+              <circle class="port-dot" cx="85" cy="85" r="4"/>
+            </g>
+
+            <!-- 노드 4: PostgreSQL -->
+            <g transform="translate(755, 195)">
+              <rect class="node-box" width="150" height="85"/>
+              <text class="node-kind" x="14" y="24">DATABASE</text>
+              <text class="node-title" x="14" y="45">PostgreSQL</text>
+              <text class="node-sub" x="14" y="65">Primary · 단축 매핑</text>
+              <circle class="port-dot" cx="0" cy="25" r="4"/>
+              <circle class="port-dot" cx="0" cy="55" r="4"/>
+            </g>
+
+            <!-- 추가 제안(+) 노드: Redis Cache -->
+            <g class="diff-add-group diff-add-node" transform="translate(470, 355)">
+              <rect class="node-box" width="195" height="92"/>
+              <g class="diff-badge-preview">
+                <rect x="12" y="-12" width="76" height="20" rx="4" fill="#059669"/>
+                <text x="50" y="2" text-anchor="middle" font-size="10.5" font-weight="700" fill="#ffffff">+ 추가 제안</text>
+              </g>
+              <text class="node-kind" x="14" y="26">CACHE · AI 제안</text>
+              <text class="node-title" x="14" y="48">Redis Cache</text>
+              <text class="node-sub" x="14" y="68">LRU · TTL 24h · p99 &lt; 10ms</text>
+              <circle class="port-dot" cx="95" cy="0" r="4"/>
+            </g>
+
+            <!-- Diff 연결선 배지 (노드 위에 최상단 배치하여 겹침 방지) -->
+            <g class="diff-del-group diff-del-badge">
+              <rect x="656" y="182" width="94" height="22" rx="4" fill="#fef2f2" stroke="#dc2626" stroke-dasharray="3 2"/>
+              <text x="703" y="197" text-anchor="middle" font-size="11" font-weight="700" fill="#991b1b" text-decoration="line-through">- 직접 읽기</text>
+            </g>
+            <g class="diff-mod-group diff-badge-preview">
+              <rect x="652" y="268" width="102" height="22" rx="4" fill="#fffbeb" stroke="#d97706" stroke-dasharray="2 2"/>
+              <text x="703" y="283" text-anchor="middle" font-size="11" font-weight="700" fill="#92400e">~ Miss/쓰기</text>
+            </g>
+            <g class="diff-add-group diff-badge-preview">
+              <rect x="576" y="302" width="116" height="22" rx="4" fill="#ecfdf5" stroke="#059669" stroke-dasharray="4 2"/>
+              <text x="634" y="317" text-anchor="middle" font-size="11" font-weight="700" fill="#065f46">+ Cache-Aside</text>
+            </g>
+
+            <!-- 충돌 오버레이 (충돌 상태 선택 시 표시) -->
+            <g class="conflict-overlay" transform="translate(490, 148)">
+              <rect x="0" y="0" width="215" height="34" rx="6" fill="#fdf2f8" stroke="#be185d" stroke-width="2"/>
+              <text x="108" y="21" text-anchor="middle" font-size="11.5" font-weight="700" fill="#9d174d">! 충돌: URL Service가 v13에서 변경됨</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- 좌하단 줌 & Undo/Redo -->
+        <div class="canvas-bottom-left">
+          <div class="float-pill" aria-label="화면 배율">
+            <button class="icon-btn" type="button" aria-label="축소">−</button>
+            <span>100%</span>
+            <button class="icon-btn" type="button" aria-label="확대">＋</button>
+          </div>
+          <div class="float-pill" aria-label="실행 취소">
+            <button class="icon-btn" type="button" aria-label="실행 취소">↶</button>
+            <button class="icon-btn" type="button" aria-label="다시 실행">↷</button>
+          </div>
+        </div>
+
+        <!-- 우하단 비색각 의존 범례 -->
+        <div class="diff-legend" aria-label="제안 변경 기호 범례">
+          <span class="legend-item"><span class="legend-swatch swatch-add">+</span> 추가(파선)</span>
+          <span class="legend-item"><span class="legend-swatch swatch-mod">~</span> 변경(점선)</span>
+          <span class="legend-item"><span class="legend-swatch swatch-del">-</span> 삭제(취소선)</span>
+          <span class="legend-item"><span class="legend-swatch swatch-con">!</span> 충돌(이중선)</span>
+        </div>
+      </section>
+
+      <!-- 우측 패널: AI 대화 + 제안 diff 카드 -->
+      <aside class="side-panel" aria-label="AI 설계 대화 및 제안 패널">
+        <div class="panel-header">
+          <div class="panel-title">AI 설계 파트너</div>
+          <div class="state-switcher" role="group" aria-label="시안 상태 전환">
+            <button class="state-tab active" type="button" data-set-state="preview">미리보기</button>
+            <button class="state-tab" type="button" data-set-state="accepted">수락</button>
+            <button class="state-tab" type="button" data-set-state="rejected">거절</button>
+            <button class="state-tab" type="button" data-set-state="conflict">충돌</button>
+          </div>
+        </div>
+
+        <div class="chat-stream" role="log" aria-live="polite">
+          <div class="msg user">
+            <div class="msg-meta"><strong>나</strong> · 방금 전 · 보드 v12 첨부</div>
+            <div class="msg-bubble">
+              읽기:쓰기 비율이 100:1이고 리다이렉트 p99 50ms 이하가 목표야. 지금 구조에서 PostgreSQL 읽기 병목을 줄일 방법을 제안해 줘.
+            </div>
+          </div>
+
+          <div class="msg ai">
+            <div class="msg-meta"><strong>AI</strong> · 상세 설계 제안 · 근거: 규모 추정(읽기 10k QPS)</div>
+            <div class="msg-bubble">
+              URL 매핑은 생성 후 거의 변하지 않으므로 <strong>Cache-Aside 패턴의 Redis</strong>를 읽기 경로에 두는 것이 효과적입니다. 아래 변경안을 보드에 미리 표시했습니다. 수락하기 전까지 보드는 바뀌지 않습니다.
+            </div>
+          </div>
+
+          <!-- 제안 diff 카드 -->
+          <section class="proposal-card" aria-label="AI 보드 변경 제안 #P-04">
+            <div class="proposal-header">
+              <div class="proposal-title">제안 #P-04 · 읽기 경로에 Redis 캐시 추가</div>
+              <div class="diff-counts" aria-label="추가 2건, 변경 1건, 삭제 1건">
+                <span class="cnt-add">+2</span>
+                <span class="cnt-mod">~1</span>
+                <span class="cnt-del">-1</span>
+              </div>
+            </div>
+
+            <div class="proposal-body">
+              <p class="proposal-reason">
+                기대 효과: 인기 URL 20%가 전체 트래픽 80%를 차지할 때 DB 읽기 부하 약 75~80% 감소. 트레이드오프: 캐시 무효화 정책 및 장애 시 DB 폴백 고려 필요(ADR 기록 권장).
+              </p>
+
+              <ul class="diff-list">
+                <li class="diff-row add">
+                  <span class="diff-tag">[+ 추가]</span>
+                  <span class="diff-desc">노드 <strong>Redis Cache</strong> (LRU, TTL 24h)</span>
+                </li>
+                <li class="diff-row add">
+                  <span class="diff-tag">[+ 추가]</span>
+                  <span class="diff-desc">연결선 <strong>URL Service → Redis Cache</strong> (Cache-Aside)</span>
+                </li>
+                <li class="diff-row mod">
+                  <span class="diff-tag">[~ 변경]</span>
+                  <span class="diff-desc">연결선 <strong>URL Service → PostgreSQL</strong> (Miss/쓰기 조회로 역할 축소)</span>
+                </li>
+                <li class="diff-row del">
+                  <span class="diff-tag">[- 삭제]</span>
+                  <span class="diff-desc">연결선 <strong>URL Service → PostgreSQL</strong> (동기 직접 읽기)</span>
+                </li>
+              </ul>
+
+              <div class="conflict-box" id="conflict-box" role="alert">
+                <strong>[!] 충돌 감지 — 보드 버전 불일치 (기준 v12 → 현재 v13)</strong>
+                제안 생성 후 사용자가 <code>URL Service</code> 노드를 수정했습니다. 보드에 바로 적용할 수 없으며, 현재 보드(v13) 기준으로 제안을 다시 생성하거나 거절해야 합니다.
+              </div>
+            </div>
+
+            <div class="proposal-footer">
+              <span class="proposal-status-text" id="proposal-status">대기 중 · v12 기준</span>
+              <div class="proposal-actions">
+                <button class="btn btn-reject" type="button" id="btn-reject">거절</button>
+                <button class="btn btn-accept" type="button" id="btn-accept">보드에 수락</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <form class="composer" onsubmit="return false;">
+          <div class="composer-context" style="gap: 8px;">
+            <span>전송 시 현재 보드(v12)와 단계 메모 포함</span>
+            <span class="mobile-note">모바일 배치: 사람 확인 필요</span>
+          </div>
+          <div class="composer-row">
+            <textarea rows="2" placeholder="트레이드오프 질문이나 다른 대안(예: Read Replica 비교)을 요청하세요…" aria-label="AI에게 메시지 입력"></textarea>
+            <button class="btn btn-primary" type="submit">전송</button>
+          </div>
+        </form>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    const app = document.getElementById('app');
+    const banner = document.getElementById('preview-banner');
+    const bannerIcon = document.getElementById('banner-icon');
+    const bannerText = document.getElementById('banner-text');
+    const statusText = document.getElementById('proposal-status');
+    const conflictBox = document.getElementById('conflict-box');
+    const versionBadge = document.getElementById('board-version');
+    const tabs = document.querySelectorAll('[data-set-state]');
+
+    const stateMeta = {
+      preview: {
+        icon: '◈',
+        banner: '제안 #P-04 미리보기 중 · 수락 전까지 실제 보드(v12)는 바뀌지 않습니다',
+        status: '대기 중 · v12 기준',
+        version: '보드 v12'
+      },
+      accepted: {
+        icon: '✓',
+        banner: '제안 #P-04 수락됨 · 보드가 v13으로 갱신되었습니다 (Ctrl+Z로 되돌리기 가능)',
+        status: '수락 완료 · v13 반영',
+        version: '보드 v13'
+      },
+      rejected: {
+        icon: '✕',
+        banner: '제안 #P-04 거절됨 · 보드는 v12 상태 그대로 유지됩니다',
+        status: '거절됨 · 보드 변경 없음',
+        version: '보드 v12'
+      },
+      conflict: {
+        icon: '!',
+        banner: '충돌 발생 · 제안 기준(v12)과 현재 보드(v13)가 달라 자동 적용이 차단되었습니다',
+        status: '! 충돌 · 재생성 필요',
+        version: '보드 v13'
+      }
+    };
+
+    function setState(next) {
+      app.dataset.proposalState = next;
+      banner.dataset.state = next;
+      bannerIcon.textContent = stateMeta[next].icon;
+      bannerText.textContent = stateMeta[next].banner;
+      statusText.textContent = stateMeta[next].status;
+      versionBadge.textContent = stateMeta[next].version;
+      conflictBox.style.display = next === 'conflict' ? 'block' : 'none';
+      tabs.forEach(t => t.classList.toggle('active', t.dataset.setState === next));
+    }
+
+    tabs.forEach(btn => btn.addEventListener('click', () => setState(btn.dataset.setState)));
+    document.getElementById('btn-accept').addEventListener('click', () => setState('accepted'));
+    document.getElementById('btn-reject').addEventListener('click', () => setState('rejected'));
+  </script>
+</body>
+</html>
