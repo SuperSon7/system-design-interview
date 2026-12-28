@@ -1,14 +1,14 @@
 # system-design
 
 ## Project
-사용자가 직접 아키텍처를 그리고 AI와 대화하며 설계를 다듬는 도구. 출발점은 시스템 설계 모의 면접 MVP(`docs/mvp.md`)이며, 실무 시스템 설계 과정을 지원하는 방향으로 확장을 기획 중이다.
+사용자가 직접 아키텍처를 그리고 AI와 대화하며 설계를 다듬는 도구. 현재 MVP는 개인용 실무 시스템 설계 도구이며 면접 모드는 MVP 이후 후보다.
 
 현재 상태: 문서만 있다. 실행 가능한 앱, 빌드 설정, 테스트, CI 없음. 스택(보드 라이브러리, 웹 프레임워크, AI 제공자·모델, 저장소)은 미정 — `docs/backlog.md`의 M0 검증에서 결정한다.
 
 - `docs/mvp.md` 제품 정의·범위·완료 기준
 - `docs/architecture.md` 상태 모델, AI 입력, 호출·저장 정책 (설계 초안)
 - `docs/backlog.md` 구현 작업 순서와 인수 조건
-- `docs/scenario-url-shortener.md` 첫 면접 문제
+- `docs/archive/interview/scenario-url-shortener.md` 보관된 면접 자료. URL 단축 문제는 실무 설계 예제로 재사용
 - 원격 `mockup` 브랜치: 빌드 없는 정적 HTML 보드·대화 목업(`mockup/index.html`). main에는 아직 없음
 
 ## Commands

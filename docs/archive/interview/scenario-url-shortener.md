@@ -1,3 +1,7 @@
+> 보관됨: 면접 모드 후보 자료, #2 참조
+>
+> [D1 결정](https://github.com/SuperSon7/system-design-interview/issues/2#issuecomment-7900600030)에 따라 같은 보드와 대화 기능을 활용한 면접 모드는 MVP 이후에 검토한다. 현재 MVP에서는 URL 단축 문제를 실무 설계 예제로 재사용한다.
+
 # 첫 면접 문제: URL 단축 서비스
 
 문제 버전: 1. 아래 수치는 연습용 고정 가정이며 실제 서비스 통계가 아니다.
