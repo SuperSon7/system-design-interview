@@ -192,9 +192,9 @@ flowchart LR
 
 ### 2. 버전 충돌 처리
 
-- **기준**: 제안은 생성 시점의 `baseVersion`을 가진다.
-- **충돌 조건**: 보드 버전 7에서 만든 제안(`baseVersion: 7`)을 수락하기 전에 사용자가 보드를 직접 편집해 버전 8이 되면(`currentBoardVersion !== baseVersion`), 서버는 수락을 즉시 차단한다.
-- **처리 방식 (단일 규칙)**: 자동 병합이나 부분 강제 적용은 하지 않는다. 해당 제안의 상태를 `conflict`로 전환하고 버전 불일치(`기준 v7 / 현재 v8`)와 충돌 대상 연산을 표시한 뒤, 사용자가 현재 보드(v8) 기준으로 **새 제안 재생성(재검토)** 을 요청하거나 제안을 **거절**하게 한다.
+- **기준**: 제안은 서버가 해당 `requestId`로 저장한 요청 턴의 보드 버전(`turn.boardVersion`)과 일치하는 `baseVersion`을 가진다.
+- **충돌 조건**: 보드 버전 7에서 요청해 만든 유효한 제안(`turn.boardVersion === proposal.baseVersion === 7`)이 생성된 뒤(또는 응답 대기 중) 사용자가 보드를 직접 편집해 버전 8이 되면(`currentBoardVersion !== baseVersion`), 서버는 적용을 즉시 차단한다.
+- **처리 방식 (단일 규칙)**: 자동 병합이나 부분 강제 적용은 하지 않는다. 해당 제안의 상태를 `conflict`로 저장·표시하고 버전 불일치(`기준 v7 / 현재 v8`)와 충돌 대상 연산을 표시한 뒤, 사용자가 현재 보드(v8) 기준으로 **새 제안 재생성(재검토)** 을 요청하거나 제안을 **거절**하게 한다. 반대로 AI가 전송 시점(`turn.boardVersion`)과 다른 버전(예: v8)을 선언해 반환한 경우는 충돌이 아니라 기준 버전 위반(`invalid`)으로 거부한다.
 
 ### 3. 실행 취소(Undo), 다시 실행(Redo), 버전 단조 증가
 
@@ -203,6 +203,7 @@ flowchart LR
 - **수락 직후 되돌리기 결과**: 수락 직후 실행 취소 1회를 수행하면 보드는 수락 직전 버전(v7)의 노드·연결·메모·그룹·레이아웃과 동일하게 복구되며, 함께 생성된 ADR 초안(`adr-3`)도 `status: "reverted"`로 비활성화된다.
 - **버전 단조 증가**: 실행 취소·다시 실행은 과거 버전 번호를 재사용하거나 덮어쓰지 않고, 복원된 상태로 **새 불변 `BoardSnapshot`을 발행하며 `currentBoardVersion`을 항상 1씩 증가**시킨다(`source: "undo"` 또는 `"redo"`). 예를 들어 v7 → 수락(v8) → Undo(v9, 내용은 v7과 동일) → Redo(v10, 내용은 v8과 동일)로 기록되어 대화 턴과 결정의 `boardVersion` 근거 참조가 깨지지 않는다.
 - **Redo 시 동일 ID 복원으로 중복 방지**: `undo`로 팝된 `HistoryEntry`는 `redo` 스택으로 이동한다. `proposal_bundle` 항목을 다시 실행(Redo)할 때는 제안을 새로 적용해 새 ID를 발급하지 않고, `HistoryEntry.forwardPayload`와 `createdAdrIds`에 기록된 **원래 노드·연결·메모 ID와 원래 ADR ID(`adr-3`)를 그대로 복원**(ADR은 `reverted` → 이전 상태 `draft`로 복원)한다. 따라서 수락 → Undo → Redo를 반복해도 도형이나 ADR이 중복 생성되지 않는다.
+- **Undo/Redo 단일 원자 커밋**: Undo와 Redo 모두 `DesignWorkspace.currentBoardVersion`, 새 `BoardSnapshot`, `undo`·`redo` 두 스택(`HistoryEntry`), 그리고 `proposal_bundle`의 `createdAdrIds`에 해당하는 `DecisionRecord.status` 전환을 **단일 로컬 트랜잭션으로 함께 커밋**한다. 커밋 중 실패하거나 중단되면 전체를 롤백해 직전 저장 상태로 복구한다.
 - **새 편집 시 Redo 폐기**: `redo` 스택에 항목이 남아 있을 때 사용자가 새로운 직접 편집을 하거나 새 제안을 수락하면, 기존 `redo` 스택을 즉시 비워 선형 이력을 유지한다(과거 시점 분기 제외).
 
 ### 4. 거절한 제안의 기록과 AI 다음 입력 포함
@@ -215,7 +216,7 @@ flowchart LR
 
 1. **편집과 AI 호출 분리**: 보드 직접 편집은 로컬 상태와 저장소만 갱신하며 조작마다 AI를 호출하지 않는다.
 2. **시점 고정**: 발언 전송 시 불변 `BoardSnapshot`과 `ConversationTurn`을 같은 `boardVersion`·`selectedObjectIds`로 연결해 저장한다.
-3. **단일 진행 호출**: 작업 단위당 AI 호출은 한 번에 하나만 진행한다. 응답 대기 중에도 보드를 직접 편집할 수 있으나, 응답은 전송 시점의 `boardVersion`에 연결되며 그 사이 보드가 바뀌었으면 제안 수락 시 버전 충돌 규칙이 적용된다.
+3. **단일 진행 호출과 지연 응답 처리**: 작업 단위당 AI 호출은 한 번에 하나만 진행한다. 응답 대기 중에도 보드를 직접 편집할 수 있으나, 서버는 응답 수신 시 해당 작업의 `requestId`로 저장된 요청 턴(`ConversationTurn`)을 조회해 응답과 제안을 전송 시점의 `turn.boardVersion`에 고정한다. 그 사이 사용자 편집으로 `currentBoardVersion`이 증가했다면, 유효한 전송 시점 버전(`turn.boardVersion`)으로 온 제안은 응답 턴에 연결해 저장하되 즉시 `conflict` 상태로 표시해 수락을 차단한다.
 4. **중복 방지 (`requestId`)**: 모든 AI 호출과 수락 요청은 클라이언트 생성 `requestId`로 멱등 처리해, 네트워크 재시도나 중복 클릭에서 중복 응답 저장과 중복 적용이 생기지 않게 한다.
 5. **실패 보존과 관찰**: 호출 실패 시 사용자 발언과 보드를 유지해 재시도할 수 있게 하고, `ModelCall`에 `inputBytes`, `tokenUsage`(미제공 시 `"unavailable"`), `latencyMs`, `status`, `errorCode`를 기록한다.
 6. **맥락 한도 명시**: 초기에는 정해진 맥락 한도를 두고 초과 시 사용자에게 알린다. 근거 유실 평가 없이 과거 발언을 조용히 잘라내지 않는다.
@@ -227,19 +228,19 @@ AI 출력과 제안은 사용자에게 표시하기 전 서버가 아래 항목�
 | 검증 영역 | 검증 내용 | 실패 시 처리 |
 |---|---|---|
 | 스키마·타입 | JSON 구문, 필수 필드, 허용된 `action`·`targetType`, 연산별 `opId`·`baseVersion` 존재 여부 | 제안 거부(`invalid`), 사유 기록 |
-| 기준 버전 정합성 | `proposal.baseVersion`과 모든 `operations[].baseVersion`이 일치하고 유효한 스냅샷 버전인지 확인 | 제안 거부(`invalid`) |
-| 참조 무결성 | `update`/`delete`의 `targetId`가 기준 보드(또는 같은 제안 내 앞선 `add`)에 존재하는지, `add`의 `targetId`가 기존 보드·동일 제안 내 ID와 중복되지 않는지, `edge`의 `from`/`to`가 기준 보드 또는 동일 제안 내 추가 노드에 존재하는지 확인 | 제안 거부(`invalid`), 존재하지 않는 참조 차단 |
+| 기준 버전·요청 턴 대조 | 해당 작업의 `requestId`로 서버가 보관한 요청 턴(`ConversationTurn`)을 조회해 `turn.boardVersion === proposal.baseVersion === 모든 operations[].baseVersion`인지 확인. 전송 시점과 다른 버전(예: 대기 중 바뀐 현재 버전)을 선언하면 거부 | 불일치 시 제안 거부(`invalid`). 일치하지만 `currentBoardVersion !== turn.boardVersion`인 지연 응답은 `conflict`로 저장·표시 |
+| 임시 보드 순차 적용 및 최종 참조 무결성 | 기준 스냅샷(`turn.boardVersion`)의 임시 복사본에 `operations`를 순서대로 적용해 매 단계의 `targetId` 중복·존재·`targetType` 일치를 확인하고, **모든 연산 적용 후 최종 임시 보드**에서 모든 `edge`(`from`/`to` → `nodes`), 대상 지정 `note`(`targetId` → `nodes`/`edges`/`groups`), `group`(구성원 참조)이 실존하는지 검사 | 매 단계 또는 최종 상태에서 하나라도 깨지면 묶음 전체 거부(`invalid`), 존재하지 않는 참조·삭제 후 끊긴 참조 차단 |
 | ADR 초안·근거 참조 | `adrDraft` 필수 필드와 ID 유일성, `evidenceRefs`의 `turnId`/`boardVersion`/`requirementId` 실존 여부 확인 | 제안 거부(`invalid`) |
-| 수락 시 재검증 | 수락 요청 시 `currentBoardVersion === proposal.baseVersion` 및 `proposal.status === "pending"` 원자 확인 | 버전 불일치 시 `conflict` 전환 및 적용 차단 |
+| 수락 시 재검증 | 수락 요청 시 `currentBoardVersion === proposal.baseVersion === turn.boardVersion` 및 `proposal.status === "pending"` 원자 확인 | 버전 불일치 시 `conflict` 전환 및 적용 차단 |
 | 지침 분리 | 보드 라벨·메모·사용자 발언·결정은 시스템 지침 영역과 분리된 데이터 입력으로만 전달 | 프롬프트 인젝션 실행 방지 |
 
 근거 ID가 실존한다는 사실과 제안 내용이 타당하다는 사실은 다르므로, 질문·제안 품질은 `docs/mvp.md`의 고정 5개 평가 사례로 별도 검증한다.
 
 ## 저장·복구 및 산출물 내보내기 정책
 
-- **로컬 영속 저장과 Undo/Redo 복구**: `BoardSnapshot`, `HistoryEntry`(undo·redo 스택 전체), `ConversationTurn`, `Proposal`, `DecisionRecord`, `RequirementItem`, `CapacityEstimate`, `RiskItem`, `ModelCall`을 로컬 영속 저장소에 저장한다. 보드 변경과 `HistoryEntry` 갱신은 같은 트랜잭션으로 기록해 **새로고침·재시작 후에도 저장된 undo/redo 스택을 그대로 복구**한다.
+- **로컬 영속 저장과 Undo/Redo 원자 복구**: `DesignWorkspace`, `BoardSnapshot`, `HistoryEntry`(undo·redo 스택 전체), `ConversationTurn`, `Proposal`, `DecisionRecord`, `RequirementItem`, `CapacityEstimate`, `RiskItem`, `ModelCall`을 로컬 영속 저장소에 저장한다. 수락·직접 편집·Undo·Redo 모두 `DesignWorkspace.currentBoardVersion`, 새 `BoardSnapshot`, `undo`·`redo` 두 스택(`HistoryEntry`), 그리고 묶음에 포함된 `DecisionRecord` 상태 전환(수락 시 생성, Undo 시 `reverted`, Redo 시 이전 상태 복원)을 **같은 단일 트랜잭션으로 커밋**해 **새로고침·재시작 후에도 보드·두 스택·ADR이 동일한 시점으로 복구**된다.
 - **히스토리 정리와 근거 보존**: 저장소 용량 제한을 위해 `HistoryEntry` 보관 상한을 둘 수 있으나, 상한 초과로 오래된 히스토리 항목이 정리되더라도 대화 턴·결정·리스크가 `evidenceRefs`로 참조하는 `BoardSnapshot`은 삭제하지 않는다.
-- **저장 실패 복구**: 자동 저장이나 수락 저장이 실패하면 UI에 미저장 상태를 표시하고 메모리상의 현재 작업을 유지해 재시도할 수 있게 한다.
+- **저장 실패·중단 복구**: 자동 저장·수락·Undo·Redo 중 저장 실패나 비정상 종료가 발생하면 미완료 트랜잭션을 롤백해 재시작 시 `currentBoardVersion`, 스냅샷, 두 스택, ADR 상태가 모두 직전 커밋 상태로 일관되게 복구된다. 실행 중 저장이 실패하면 UI에 미저장·실패 상태를 표시하고, 직접 편집은 메모리 작업을 유지해 재시도하게 하며 수락·Undo·Redo 실패는 직전 커밋 상태를 유지한 채 재시도할 수 있게 한다.
 - **비밀·로그 경계**: API 키는 서버 `.env`에만 두고 클라이언트에 노출하거나 커밋하지 않는다. 원본 대화와 설계는 로컬 저장소에 보관하며 운영 로그에는 기본적으로 원문을 복제하지 않는다.
 - **산출물 내보내기 (`ExportBundle`)**: Markdown 설계 문서, ADR, Mermaid 다이어그램 3종을 기준 보드 버전(`baseBoardVersion`)과 함께 내보낸다. Mermaid는 해당 `BoardSnapshot`의 노드·연결에서 결정적으로 생성하며, `pending`/`rejected`/`conflict`/`invalid` 상태의 제안과 `reverted` 상태의 ADR은 확정 설계에 포함하지 않는다. 미확인 조건·추정·리스크는 ‘미확인’ 표시를 유지한다.
 
