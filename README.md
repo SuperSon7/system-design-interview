@@ -21,13 +21,13 @@
 - 요구사항·규모 추정·결정·리스크 기록과 발언·보드 근거 조회
 - 로컬 저장·복구, 설계 문서·ADR·Mermaid 내보내기
 
-인증, 인터넷 공개 배포, 실시간 공동 편집, IaC 생성은 제외한다. 면접 모드는 MVP 이후 후보이며 기존 면접 자료는 별도 작업에서 보관한다.
+인증, 인터넷 공개 배포, 실시간 공동 편집, IaC 생성은 제외한다. 면접 모드는 MVP 이후 후보로 남겨 둔다.
 
 ## 문서
 
 - [제품 정의와 MVP](docs/mvp.md): 현재 제품 기준, 확정된 결정, 사용자 흐름, 범위와 검증 계획
 - [설계 방향](docs/architecture.md): 기존 면접 기준 초안. [#4](https://github.com/SuperSon7/system-design-interview/issues/4)에서 새 제품 정의에 맞춰 갱신 예정
 - [구현 작업 목록](docs/backlog.md): 기존 면접 기준 백로그. [#5](https://github.com/SuperSon7/system-design-interview/issues/5)에서 갱신 예정
-- [기존 URL 단축 면접 자료](docs/scenario-url-shortener.md): [#6](https://github.com/SuperSon7/system-design-interview/issues/6)에서 보관하고 실무 설계 예제로 재사용 예정
+- [URL 단축 면접 자료](docs/archive/interview/scenario-url-shortener.md)에는 기존 문제와 면접관용 조건을 보관했다. 실무 설계 예제와 수동 검증에는 URL 단축 문제를 재사용한다.
 
 원격 `mockup` 브랜치에는 기존 면접 화면의 정적 HTML 목업이 있다. 실제 AI·저장 기능이 없는 참고 자료이며 새 실무 설계 화면의 기준은 아니다. 새 화면 방향과 상세 스펙은 [#10](https://github.com/SuperSon7/system-design-interview/issues/10)에서 다룬다.
